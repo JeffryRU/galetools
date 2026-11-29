@@ -1,11 +1,13 @@
 """ModManager adapter: drives Gale through its own command line and ror2mm:// deep links.
 
-Gale is single-instance, so a second gale.exe forwards its arguments to the open window.
-This adapter never edits Gale's database.
+Gale is single-instance, so a second gale.exe forwards its arguments to the open window. Gale then calls
+set_focus() on its window (no option against it); `KeepFocus` gives the user's window back its place.
+This adapter never edits Gale's database (it only reads which game/profile is active).
 """
 from __future__ import annotations
 
 import os
+import sqlite3
 import subprocess
 import time
 from pathlib import Path
@@ -13,6 +15,7 @@ from pathlib import Path
 from ..config import Settings
 from ..domain.errors import GaleToolsError
 from ..domain.models import PackageRef
+from .focus import KeepFocus
 from .windows import pids_of
 
 
@@ -32,9 +35,16 @@ class GaleCli:
         raise GaleToolsError("No encuentro gale.exe. Define la variable de entorno GALE_EXE con su ruta.")
 
     def _run(self, args: list[str], wait: float) -> None:
+        """Runs gale.exe with `args`. Gale brings its window to the front when it gets them; unless
+        GALETOOLS_FOCUS=gale, the user's window is given back the focus (adapters/focus.py)."""
         flags = getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen([str(self.exe()), *args], close_fds=True, creationflags=flags)
-        time.sleep(wait)
+        keep = os.environ.get("GALETOOLS_FOCUS", "").lower() != "gale"
+        with KeepFocus(pids_of("gale.exe") if keep else set()) as focus:
+            subprocess.Popen([str(self.exe()), *args], close_fds=True, creationflags=flags)
+            if keep:
+                focus.watch(wait, refresh_pids=lambda: pids_of("gale.exe"))
+            else:
+                time.sleep(wait)
 
     def is_running(self) -> bool:
         return bool(pids_of("gale.exe"))
@@ -50,10 +60,33 @@ class GaleCli:
             self._run([], wait=8.0)  # let Gale open and fetch Thunderstore before handling the link
         self._run([f"ror2mm://v1/install/thunderstore.io/{ref.owner}/{ref.name}/{ref.version}/"], wait=3.0)
 
+    def _already_active(self, profile: str | None) -> bool:
+        """Whether Gale already has this game (and profile) active. Read-only look at Gale's database: sending
+        --game / --profile makes Gale switch, save everything and refresh its screens even when nothing changes."""
+        db = Path(os.environ.get("APPDATA", "")) / "com.kesomannen.gale" / "data.sqlite3"
+        if not db.is_file():
+            return False
+        try:
+            con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=1.0)
+            try:
+                game = con.execute("select active_game_slug from manager").fetchone()
+                if not game or game[0] != self.settings.game_slug:
+                    return False
+                if not profile:
+                    return True
+                row = con.execute(
+                    "select p.name from managed_games g join profiles p on p.id = g.active_profile_id where g.slug = ?",
+                    (self.settings.game_slug,)).fetchone()
+                return bool(row) and row[0] == profile
+            finally:
+                con.close()
+        except sqlite3.Error:
+            return False
+
     def install_local(self, path: Path, profile: str | None) -> None:
-        args = ["--game", self.settings.game_slug]
-        if profile:
-            args += ["--profile", profile]
+        args = []
+        if not self._already_active(profile):
+            args = ["--game", self.settings.game_slug] + (["--profile", profile] if profile else [])
         self._run(args + ["--install", str(path)], wait=4.0)
 
     def launch(self, profile: str | None, vanilla: bool) -> None:
