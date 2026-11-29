@@ -4,6 +4,7 @@ Run: galetools-mcp   or   python -m galetools.entrypoints.mcp_server
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Callable
 
@@ -119,6 +120,38 @@ def test_each_mod(profile: str = "", settle_seconds: int = 30) -> str:
 def bisect_error(error_text: str, profile: str = "", settle_seconds: int = 45) -> str:
     """Binary-searches which single mod makes `error_text` appear in the log (opens/closes the game several times)."""
     return _safe(lambda: view.bisect(*app.loadtests.bisect(_p(profile), error_text, LoadTestSettings(settle_seconds))))
+
+
+@mcp.tool()
+def devkit_start(mods: list[str] | None = None, profile: str = "", width: int = 640, height: int = 360) -> str:
+    """Opens a remote-controlled TEST session: a throw-away copy of the profile (all enabled mods, or only
+    `mods` + dependencies) plus the Vanilla+ DevKit, in a small muted window behind the others. Achievements,
+    profile saving, settings, run history and ProperSave are isolated, so the player's progress is never touched;
+    the player's window settings are backed up and restored by devkit_stop. Refuses if the game is already open."""
+    return _safe(lambda: view.devkit_started(app.devkit.start(_p(profile), mods or None, width, height)))
+
+
+@mcp.tool()
+def devkit_command(cmd: str, args: dict | None = None, timeout: float = 180) -> str:
+    """Sends a command to the running DevKit session and returns its JSON result. Commands: help, status, mods,
+    start_run {survivor,difficulty,artifacts}, stage {scene}, give {item,count}, equip {equipment}, money {amount},
+    god {on}, tp {x,y,z|to:'teleporter'}, kill_enemies, timescale {value}, tab {on}, screenshot {name} (returns a
+    .png path you can read), console {cmd}, walk {forward,right,seconds,jump,sprint}, interactables {radius},
+    interact {name}, wait {seconds}, quit."""
+    return _safe(lambda: json.dumps(app.devkit.command(cmd, args or {}, timeout), ensure_ascii=False, indent=2))
+
+
+@mcp.tool()
+def devkit_log() -> str:
+    """Summary of the current/last DevKit session: grouped errors with stack traces and context, FPS / 1% low /
+    worst frame / GC per scene, frame spikes, deaths, out-of-bounds zones, commands and the last player state."""
+    return _safe(lambda: view.devkit_summary(*app.devkit.summary()))
+
+
+@mcp.tool()
+def devkit_stop() -> str:
+    """Closes the DevKit test session (asks the game to quit, kills it after 30 s)."""
+    return _safe(app.devkit.stop)
 
 
 def main() -> None:

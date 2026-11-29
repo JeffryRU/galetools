@@ -54,6 +54,12 @@ class FakeProfiles:
     def read_text(self, path):
         return self.texts.get(path)
 
+    def add_plugin(self, test_dir, dll, folder):
+        self.plugins = getattr(self, "plugins", []) + [(test_dir, dll.name, folder)]
+
+    def set_config(self, test_dir, file, section, key, value):
+        self.configs = getattr(self, "configs", []) + [(file, section, key, value)]
+
 
 class FakeRegistry:
     def __init__(self, packages: list[PackageInfo], zips: dict[str, Path] | None = None):
@@ -122,12 +128,16 @@ class FakeGame:
     def running_pids(self):
         return set(self.pids)
 
-    def start_with_profile(self, profile_dir):
+    def start_with_profile(self, profile_dir, extra_args=None):
         self.started_with = profile_dir
+        self.extra_args = list(extra_args or [])
+        if getattr(self, "on_start", None):
+            self.on_start()
 
     def kill(self, pids):
         self.killed |= pids
         self.pids -= pids
+
 
 
 class MemoryCache:
@@ -171,3 +181,34 @@ def mod(name, version="1.0.0", deps=(), enabled=True, local=False, plugin_code=T
 def info(full_name, version="1.0.0", description="", downloads=0, deprecated=False):
     owner, name = full_name.split("-", 1)
     return PackageInfo(PackageRef(owner, name), version, description, [], downloads, "2026-11-01", deprecated)
+
+
+class FakeGuard:
+    def __init__(self):
+        self.backups = 0
+        self.restored = 0
+
+    def backup(self, dest):
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "manifest.json").write_text("{}", encoding="utf-8")
+        self.backups += 1
+        return 1
+
+    def restore(self, src):
+        self.restored += 1
+        return ["restaurado: x"]
+
+
+class FakeDevKitChannel:
+    """Ready as soon as the info file exists; records every request."""
+
+    def __init__(self, replies: dict | None = None):
+        self.replies = replies or {"status": {"scene": "title", "lock_hooks": 12, "session": "s"}}
+        self.requests: list[tuple[str, dict | None]] = []
+
+    def request(self, info_file, cmd, args, timeout):
+        self.requests.append((cmd, args))
+        return self.replies.get(cmd, {})
+
+    def is_ready(self, info_file):
+        return info_file.is_file()

@@ -38,13 +38,14 @@ class SteamGameRunner:
     def running_pids(self) -> set[int]:
         return windows.pids_of(EXE)
 
-    def start_with_profile(self, profile_dir: Path) -> None:
+    def start_with_profile(self, profile_dir: Path, extra_args: list[str] | None = None) -> None:
         if not (self.game_dir() / "winhttp.dll").is_file():
             raise GaleToolsError("Falta winhttp.dll (doorstop) en la carpeta del juego. Lanza el juego una vez con mods desde Gale.")
         preloader = profile_dir / "BepInEx" / "core" / "BepInEx.Preloader.dll"
         steam = windows.steam_dir() / "steam.exe"
         subprocess.Popen([str(steam), "-applaunch", str(self.settings.steam_app_id),
-                          "--doorstop-enabled", "true", "--doorstop-target-assembly", str(preloader)])
+                          "--doorstop-enabled", "true", "--doorstop-target-assembly", str(preloader),
+                          *(extra_args or [])])
 
     def kill(self, pids: set[int]) -> None:
         windows.kill(pids)

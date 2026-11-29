@@ -4,7 +4,9 @@ from __future__ import annotations
 from ..application.catalog import Status
 from ..application.diagnostics import Diagnosis
 from ..application.installing import InstallOutcome
+from ..application.devkit import DevKitSession
 from ..domain import scanrules
+from ..domain.devkitlog import SessionSummary
 from ..domain.models import InstalledMod, LoadTestResult, PackageInfo, ScanReport, VerifyResult
 
 
@@ -110,3 +112,38 @@ def bisect(culprit: str | None, steps: list[str]) -> str:
     head = (f"Mod culpable (junto con sus dependencias): {culprit}" if culprit
             else "El error no aparece con todos los mods; no se puede aislar.")
     return head + "\n" + "\n".join(steps)
+
+
+def devkit_started(s: DevKitSession) -> str:
+    st = s.status
+    return "\n".join([
+        f"Sesión de prueba lista ({len(s.mods)} mods) en {s.test_dir}",
+        f"Bloqueo de progreso: {st.get('lock_hooks', '?')} ganchos activos",
+        f"Escena: {st.get('scene', '?')} | registro: {st.get('session', '?')}",
+    ])
+
+
+def devkit_summary(directory, s: SessionSummary, max_errors: int = 15) -> str:
+    out = [f"Sesión: {directory}"]
+    if s.scenes:
+        out.append("Rendimiento por escena (FPS medio / mínimo / 1% bajo mínimo / peor frame / GC por min / memoria máx / enemigos máx):")
+        for sc in s.scenes:
+            out.append(f"  {sc.scene}: {sc.fps_avg} / {sc.fps_min} / {sc.low1_min} / {sc.worst_ms} ms / {sc.gc_per_min} / "
+                       f"{sc.mem_max_mb} MB / {sc.enemies_max}  ({sc.seconds} s)")
+    if s.spikes:
+        worst = sorted(s.spikes, key=lambda x: -x[1])[:5]
+        out.append(f"Tirones (>50 ms): {len(s.spikes)}; peores: " + ", ".join(f"{ms} ms ({sc})" for sc, ms in worst))
+    out.append(f"Errores distintos: {len(s.errors)}")
+    for g in s.errors[:max_errors]:
+        out.append(f"  x{g.count} [{g.source}] {g.message[:220]}  (escena {g.scene}; tras '{g.last_command}')")
+        if g.stack:
+            out.extend("      " + line for line in g.stack.splitlines()[:6])
+    for title, items in (("Muertes", s.deaths), ("Zonas fuera del mapa", s.zones), ("Comandos", s.commands[-15:])):
+        if items:
+            out.append(f"{title}:")
+            out.extend("  " + i for i in items)
+    if s.last_player:
+        out.append("Último estado del jugador: " + ", ".join(f"{k}={v}" for k, v in s.last_player.items()))
+    if s.bad_lines:
+        out.append(f"({s.bad_lines} línea(s) incompletas ignoradas)")
+    return "\n".join(out)

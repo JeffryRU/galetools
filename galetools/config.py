@@ -20,6 +20,7 @@ class Settings:
     tools_home: Path = Path()
     gale_exe: Path | None = None
     game_dir: Path | None = None
+    devkit_dll: Path | None = None
     user_agent: str = "galetools/2.0 (https://github.com/JeffryRU/galetools)"
     index_max_age: int = 6 * 3600
 
@@ -34,7 +35,13 @@ class Settings:
             tools_home=_env_path("GALETOOLS_HOME") or localappdata / "galetools",
             gale_exe=_env_path("GALE_EXE"),
             game_dir=_env_path("ROR2_DIR"),
+            devkit_dll=_env_path("GALETOOLS_DEVKIT"),
         )
+
+    @property
+    def devkit_path(self) -> Path:
+        """The Vanilla+ DevKit plugin DLL (GALETOOLS_DEVKIT, or <tools_home>/devkit/VanillaPlusDevKit.dll)."""
+        return self.devkit_dll or self.tools_home / "devkit" / "VanillaPlusDevKit.dll"
 
     @property
     def profiles_dir(self) -> Path:

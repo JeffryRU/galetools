@@ -118,6 +118,40 @@ class GaleProfileRepository:
         return dst
 
 
+    def _require_test_dir(self, test_dir: Path) -> None:
+        root = (self.settings.tools_home / "test-profiles").resolve()
+        if root not in test_dir.resolve().parents:
+            raise GaleToolsError(f"{test_dir} no es un perfil de prueba de galetools; no se modifica.")
+
+    def add_plugin(self, test_dir: Path, dll: Path, folder: str) -> None:
+        self._require_test_dir(test_dir)
+        dest = test_dir / "BepInEx" / "plugins" / folder
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dll, dest / dll.name)
+
+    def set_config(self, test_dir: Path, file: str, section: str, key: str, value: str) -> None:
+        self._require_test_dir(test_dir)
+        path = test_dir / "BepInEx" / "config" / file
+        lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
+        out, current, done = [], None, False
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                if current == section and not done:
+                    out.append(f"{key} = {value}")
+                    done = True
+                current = stripped[1:-1]
+            elif current == section and stripped.split("=")[0].strip() == key:
+                line, done = f"{key} = {value}", True
+            out.append(line)
+        if not done:
+            if current != section:
+                out += ["", f"[{section}]"]
+            out.append(f"{key} = {value}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
 def _read_manifest(path: Path) -> dict:
     for candidate in (path, path.with_name(path.name + ".old")):
         if candidate.is_file():

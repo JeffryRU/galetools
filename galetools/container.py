@@ -3,13 +3,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .adapters.devkit_client import TcpDevKitChannel
 from .adapters.gale_cli import GaleCli
 from .adapters.gale_profiles import GaleProfileRepository
+from .adapters.player_data import FilePlayerDataGuard
 from .adapters.security import DefenderScanner, IlSpyDecompiler, JsonFileCache
 from .adapters.steam_game import SteamGameRunner
 from .adapters.thunderstore import ThunderstoreRegistry
 from .adapters.windows import SystemClock
 from .application.catalog import CatalogService, ProfileService
+from .application.devkit import DevKitService
 from .application.diagnostics import DiagnosticsService
 from .application.installing import InstallService
 from .application.loadtest import LoadTestService
@@ -28,6 +31,14 @@ class App:
     verifier: VerifyService
     diagnostics: DiagnosticsService
     loadtests: LoadTestService
+    devkit: DevKitService
+
+
+def _game_dir_or_none(game: SteamGameRunner):
+    try:
+        return game.game_dir()
+    except Exception:  # game not found: the data guard still covers LocalLow and Steam userdata
+        return None
 
 
 def build_app(settings: Settings | None = None) -> App:
@@ -48,4 +59,6 @@ def build_app(settings: Settings | None = None) -> App:
         verifier=VerifyService(profiles_repo, registry),
         diagnostics=DiagnosticsService(profiles_repo),
         loadtests=LoadTestService(profiles_repo, game, JsonFileCache(settings), SystemClock()),
+        devkit=DevKitService(profiles_repo, game, TcpDevKitChannel(), SystemClock(), settings,
+                             FilePlayerDataGuard(settings, _game_dir_or_none(game))),
     )
