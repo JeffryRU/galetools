@@ -81,7 +81,9 @@ class DevKitService:
     # ------------------------------------------------------------------ lifecycle
 
     def start(self, profile: str, mods: list[str] | None = None, width: int = 640, height: int = 360,
-              timeout: float = 300) -> DevKitSession:
+              timeout: float = 300, keep: bool = False) -> DevKitSession:
+        """keep=True reuses the previous test profile as it was left (its configs and files), e.g. to check that
+        something a mod saved in one session is still there after restarting the game."""
         if self.game.running_pids():
             raise GaleToolsError("Risk of Rain 2 ya está abierto. Ciérralo antes de iniciar una sesión de prueba.")
         # A previous session that crashed or was killed may not have restored the player's settings yet.
@@ -99,7 +101,8 @@ class DevKitService:
             chosen = dependency_closure(enabled, mods)
         else:
             chosen = enabled
-        test_dir = self.profiles.build_test_profile(profile, chosen, SESSION_NAME)
+        reuse = keep and (self._test_dir / "BepInEx").is_dir()
+        test_dir = self._test_dir if reuse else self.profiles.build_test_profile(profile, chosen, SESSION_NAME)
         self.profiles.add_plugin(test_dir, dll, "VanillaPlusDevKit")
         saves = test_dir / "devkit" / "propersave"
         saves.mkdir(parents=True, exist_ok=True)

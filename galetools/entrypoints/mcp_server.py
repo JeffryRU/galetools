@@ -123,12 +123,14 @@ def bisect_error(error_text: str, profile: str = "", settle_seconds: int = 45) -
 
 
 @mcp.tool()
-def devkit_start(mods: list[str] | None = None, profile: str = "", width: int = 640, height: int = 360) -> str:
+def devkit_start(mods: list[str] | None = None, profile: str = "", width: int = 640, height: int = 360,
+                 keep: bool = False) -> str:
     """Opens a remote-controlled TEST session: a throw-away copy of the profile (all enabled mods, or only
     `mods` + dependencies) plus the Vanilla+ DevKit, in a small muted window behind the others. Achievements,
     profile saving, settings, run history and ProperSave are isolated, so the player's progress is never touched;
-    the player's window settings are backed up and restored by devkit_stop. Refuses if the game is already open."""
-    return _safe(lambda: view.devkit_started(app.devkit.start(_p(profile), mods or None, width, height)))
+    the player's window settings are backed up and restored by devkit_stop. Refuses if the game is already open.
+    keep=True reuses the previous test profile as it was left (to test persistence across restarts)."""
+    return _safe(lambda: view.devkit_started(app.devkit.start(_p(profile), mods or None, width, height, keep=keep)))
 
 
 @mcp.tool()

@@ -99,6 +99,22 @@ def test_start_builds_isolated_session(tmp_path):
     assert session.pids == {42} and session.status["lock_hooks"] == 12
 
 
+def test_keep_reuses_previous_test_profile(tmp_path):
+    svc, profiles, game, _ = _service(tmp_path)
+    test_dir = tmp_path / "tools" / "test-profiles" / "devkit"
+    (test_dir / "BepInEx").mkdir(parents=True)
+
+    def launched():
+        game.pids = {7}
+        info = test_dir / "devkit" / "server.json"
+        info.parent.mkdir(parents=True, exist_ok=True)
+        info.write_text('{}', encoding="utf-8")
+    game.on_start = launched
+    svc.start("P", keep=True)
+    assert not hasattr(profiles, "last_test")      # not rebuilt
+    assert profiles.plugins and profiles.configs     # DevKit and ProperSave isolation still applied
+
+
 def test_start_refuses_when_game_open_or_devkit_missing(tmp_path):
     svc, _, game, _ = _service(tmp_path)
     game.pids = {1}

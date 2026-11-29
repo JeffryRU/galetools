@@ -53,6 +53,7 @@ def _parser(default_profile: str) -> argparse.ArgumentParser:
     s = dsub.add_parser("start", help="abre una sesión de prueba (todos los mods activos o solo los indicados)")
     s.add_argument("mods", nargs="*")
     s.add_argument("--size", default="640x360", help="tamaño de la ventana (pequeña y detrás de las demás), p. ej. 640x360")
+    s.add_argument("--keep", action="store_true", help="reutiliza el perfil de prueba anterior tal como quedó")
     s = dsub.add_parser("cmd", help="envía un comando al DevKit; argumentos en JSON (usa 'help' para la lista)")
     s.add_argument("name")
     s.add_argument("args", nargs="?", default="{}", help="argumentos en JSON")
@@ -105,7 +106,7 @@ def _devkit(app: App, a: argparse.Namespace, profile: str) -> str:
     match a.devkit_cmd:
         case "start":
             w, _, h = a.size.lower().partition("x")
-            return view.devkit_started(app.devkit.start(profile, a.mods or None, int(w), int(h or 360)))
+            return view.devkit_started(app.devkit.start(profile, a.mods or None, int(w), int(h or 360), keep=a.keep))
         case "cmd":
             try:
                 args = json.loads(a.args)
