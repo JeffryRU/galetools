@@ -1,8 +1,10 @@
-"""Use cases: remote-controlled test sessions with the Vanilla+ DevKit mod.
+"""Use cases: remote-controlled test sessions with a game's DevKit mod (Vanilla+ DevKit for Risk of Rain 2,
+Muck DevKit for Muck; both speak the same protocol and write the same logs).
 
 A session is a throw-away copy of a Gale profile (by default every enabled mod) plus the DevKit plugin, started
-windowed. The DevKit blocks achievements, profile saving and run history; ProperSave is pointed at a folder
-inside the copy so the player's "continue" save is never touched. Commands go through DevKitChannel.
+windowed. The DevKit blocks achievements, Steam stats and the player's saves/settings; in Risk of Rain 2 ProperSave
+is pointed at a folder inside the copy, in Muck the DevKit itself redirects MuckSaveGame. The player's data
+outside the profile is also snapshotted before and restored after. Commands go through DevKitChannel.
 """
 from __future__ import annotations
 
@@ -45,19 +47,24 @@ class DevKitService:
     # ------------------------------------------------------------------ paths / state
 
     @property
+    def _suffix(self) -> str:
+        """Each game has its own test profile, state and backup (Risk of Rain 2 keeps the original names)."""
+        return "" if self.settings.game_slug == "riskofrain2" else "-" + self.settings.game_slug
+
+    @property
     def _state_file(self) -> Path:
-        return self.settings.tools_home / "devkit" / "session.json"
+        return self.settings.tools_home / "devkit" / f"session{self._suffix}.json"
 
     @property
     def _test_dir(self) -> Path:
-        return self.settings.tools_home / "test-profiles" / SESSION_NAME
+        return self.settings.tools_home / "test-profiles" / (SESSION_NAME + self._suffix)
 
     def _info_file(self) -> Path:
         return self._test_dir / "devkit" / "server.json"
 
     @property
     def _player_backup(self) -> Path:
-        return self.settings.tools_home / "devkit" / "player-backup"
+        return self.settings.tools_home / "devkit" / f"player-backup{self._suffix}"
 
     def _restore_player_data(self) -> list[str]:
         """Puts the player's data back exactly as before the session (only with the game closed)."""
@@ -84,8 +91,11 @@ class DevKitService:
               timeout: float = 300, keep: bool = False) -> DevKitSession:
         """keep=True reuses the previous test profile as it was left (its configs and files), e.g. to check that
         something a mod saved in one session is still there after restarting the game."""
+        game = self.settings.game
+        if not game.devkit:
+            raise GaleToolsError(f"No hay DevKit para {game.name}.")
         if self.game.running_pids():
-            raise GaleToolsError("Risk of Rain 2 ya está abierto. Ciérralo antes de iniciar una sesión de prueba.")
+            raise GaleToolsError(f"{game.name} ya está abierto. Ciérralo antes de iniciar una sesión de prueba.")
         # A previous session that crashed or was killed may not have restored the player's settings yet.
         self.last_restore = self._restore_player_data()
         dll = self.settings.devkit_path
@@ -102,12 +112,13 @@ class DevKitService:
         else:
             chosen = enabled
         reuse = keep and (self._test_dir / "BepInEx").is_dir()
-        test_dir = self._test_dir if reuse else self.profiles.build_test_profile(profile, chosen, SESSION_NAME)
-        self.profiles.add_plugin(test_dir, dll, "VanillaPlusDevKit")
-        saves = test_dir / "devkit" / "propersave"
-        saves.mkdir(parents=True, exist_ok=True)
-        self.profiles.set_config(test_dir, PROPERSAVE_CFG, "Main", "SavesDirectory", str(saves))
-        self.profiles.set_config(test_dir, PROPERSAVE_CFG, "Main", "UseCloudStorage", "false")
+        test_dir = self._test_dir if reuse else self.profiles.build_test_profile(profile, chosen, SESSION_NAME + self._suffix)
+        self.profiles.add_plugin(test_dir, dll, game.devkit_plugin)
+        if game.slug == "riskofrain2":
+            saves = test_dir / "devkit" / "propersave"
+            saves.mkdir(parents=True, exist_ok=True)
+            self.profiles.set_config(test_dir, PROPERSAVE_CFG, "Main", "SavesDirectory", str(saves))
+            self.profiles.set_config(test_dir, PROPERSAVE_CFG, "Main", "UseCloudStorage", "false")
         self.guard.backup(self._player_backup)
 
         before = self.game.running_pids()

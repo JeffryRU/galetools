@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..application.catalog import Status
 from ..application.diagnostics import Diagnosis
 from ..application.installing import InstallOutcome
+from ..application.profileimport import ProfileImportOutcome
 from ..application.devkit import DevKitSession
 from ..domain import scanrules
 from ..domain.devkitlog import SessionSummary
@@ -13,7 +14,7 @@ from ..domain.models import InstalledMod, LoadTestResult, PackageInfo, ScanRepor
 def status(s: Status) -> str:
     return "\n".join([
         f"Gale abierto: {'sí' if s.gale_running else 'no'}",
-        f"Risk of Rain 2 abierto: {'sí' if s.game_running else 'no'}",
+        f"{s.game} abierto: {'sí' if s.game_running else 'no'}",
         f"Juego: {s.game_dir}",
         "Perfiles: " + (", ".join(s.profiles) or "(ninguno)"),
     ])
@@ -62,6 +63,28 @@ def install(o: InstallOutcome) -> str:
         return text + "No se instaló por el resultado del escaneo."
     return text + (f"Enviado a Gale: instalar {o.ref}" + (f" en '{o.profile}'" if o.profile else "")
                    + ". Gale lo descarga con sus dependencias; si muestra una confirmación, acéptala en su ventana.")
+
+
+def profile_import(o: ProfileImportOutcome) -> str:
+    requested = {r.full_name.lower() for r in o.requested}
+    out = [f"== Perfil nuevo '{o.name}' ({o.game}): {len(o.mods)} paquetes"]
+    out += [f"  {'*' if r.full_name.lower() in requested else '+'} {r}" for r in o.mods]
+    out.append("  (* pedido, + dependencia)")
+    if o.scans:
+        out.append("")
+        out += [f"  {s.package}: {scanrules.verdict(s)}" + (f" | antivirus: {s.malware_scan}" if s.malware_scan != "no ejecutado" else "")
+                for s in o.scans]
+        detail = [s for s in o.scans if s.hits or s.native]
+        if detail:
+            out += ["", "Detalle de lo que conviene revisar:"] + [scan(s) for s in detail]
+    else:
+        out.append("Sin escaneo de seguridad (--no-scan).")
+    if o.blocked:
+        out.append("\nNo se envió a Gale: el antivirus marcó " + ", ".join(o.blocked))
+        return "\n".join(out)
+    out.append(f"\nEnviado a Gale ({o.file}). Gale crea el perfil en {o.game} "
+               "y descarga los mods él mismo (sigue el progreso en su ventana).")
+    return "\n".join(out)
 
 
 def verify(results: list[VerifyResult]) -> str:

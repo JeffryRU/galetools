@@ -36,6 +36,9 @@ class PackageRegistry(Protocol):
     def download(self, ref: PackageRef) -> Path:
         """Downloads an exact version as a zip into its own folder and returns the zip path."""
         ...
+    def dependencies(self, ref: PackageRef) -> list[PackageRef]:
+        """Direct dependencies (minimum versions) of an exact version of a package."""
+        ...
 
 
 class ModManager(Protocol):
@@ -46,10 +49,15 @@ class ModManager(Protocol):
     def install_package(self, ref: PackageRef) -> None: ...
     def install_local(self, path: Path, profile: str | None) -> None: ...
     def launch(self, profile: str | None, vanilla: bool) -> None: ...
+    def import_profile(self, path: Path) -> None:
+        """Opens Gale's import dialog for a .r2z profile file, for the configured game."""
+        ...
 
 
 class GameRunner(Protocol):
-    """Risk of Rain 2 processes."""
+    """The game's processes (Risk of Rain 2, Muck...)."""
+
+    name: str
 
     def game_dir(self) -> Path: ...
     def build_id(self) -> str: ...

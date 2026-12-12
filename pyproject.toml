@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "galetools"
-version = "2.0.0"
-description = "CLI y servidor MCP para Gale (Risk of Rain 2): instalar, escanear, verificar y probar mods."
+version = "2.1.0"
+description = "CLI y servidor MCP para Gale (Risk of Rain 2, Muck): instalar, escanear, verificar y probar mods y crear perfiles."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = []
 authors = [{ name = "Jeffry Romero" }]
-keywords = ["gale", "risk-of-rain-2", "thunderstore", "bepinex", "mcp", "mod-manager"]
+keywords = ["gale", "risk-of-rain-2", "muck", "thunderstore", "bepinex", "mcp", "mod-manager"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]

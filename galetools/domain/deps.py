@@ -7,7 +7,8 @@ from .models import InstalledMod
 
 # Libraries every load test needs.
 CORE_LIBRARIES = ("bbepis-BepInExPack", "RiskofThunder-RoR2BepInExPack", "RiskofThunder-HookGenPatcher",
-                  "RiskofThunder-FixPluginTypesSerialization", "pseudopulse-SeekersPatcher")
+                  "RiskofThunder-FixPluginTypesSerialization", "pseudopulse-SeekersPatcher",
+                  "BepInEx-BepInExPack_Muck")
 # Mods that only add the console window; left out of automated tests.
 TEST_EXCLUDED = ("RiskofThunder-BepInEx_GUI",)
 

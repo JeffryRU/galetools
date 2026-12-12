@@ -28,6 +28,7 @@ class CatalogService:
 
 @dataclass
 class Status:
+    game: str
     gale_running: bool
     game_running: bool
     game_dir: str
@@ -45,7 +46,7 @@ class ProfileService:
             game_dir = str(self.game.game_dir())
         except GaleToolsError as e:
             game_dir = str(e)
-        return Status(self.manager.is_running(), bool(self.game.running_pids()), game_dir, self.profiles.list_profiles())
+        return Status(self.game.name, self.manager.is_running(), bool(self.game.running_pids()), game_dir, self.profiles.list_profiles())
 
     def mods(self, profile: str) -> list[InstalledMod]:
         return self.profiles.installed_mods(profile)
