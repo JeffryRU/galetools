@@ -59,7 +59,7 @@ def build_app(settings: Settings | None = None) -> App:
         scanner=scanner,
         installer=InstallService(catalog, manager, scanner, profiles_repo),
         profile_import=ProfileImportService(catalog, registry, manager, scanner, profiles_repo,
-                                            settings.tools_home / "profiles", settings.game_slug),
+                                            settings.profile_export_dir, settings.game_slug),
         verifier=VerifyService(profiles_repo, registry),
         diagnostics=DiagnosticsService(profiles_repo),
         loadtests=LoadTestService(profiles_repo, game, JsonFileCache(settings), SystemClock()),

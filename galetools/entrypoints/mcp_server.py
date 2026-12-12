@@ -95,7 +95,7 @@ def install_local_mod(path: str, profile: str = "", game: str = "") -> str:
 def import_profile(name: str, mods: list[str], game: str = "", scan_first: bool = True, antivirus: bool = True) -> str:
     """Creates a NEW Gale profile holding these Thunderstore mods (Owner-Name or Owner-Name-1.2.3) plus all their
     dependencies. Security-scans every package first and sends nothing if the antivirus flags one. Gale then
-    shows its import dialog: the user confirms once in Gale's window and Gale downloads everything.
+    creates the profile in that game and downloads everything itself (progress shows in Gale's window).
     Refuses if a profile with that name already exists."""
     return _safe(lambda: view.profile_import(_a(game).profile_import.import_profile(
         name, [PackageRef.parse(m) for m in mods], scan_first=scan_first, run_malware_scan=antivirus)))

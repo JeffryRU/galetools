@@ -143,10 +143,15 @@ def test_import_switches_game_first_then_passes_the_file_alone(monkeypatch, tmp_
     assert sent == [(["--game", "muck"], False), ([str(tmp_path / "Muck Solo.r2z")], True)]
 
 
-def test_import_skips_game_switch_when_already_active(monkeypatch, tmp_path):
-    _gale_db(tmp_path, game="muck")
+def test_import_switches_game_even_when_the_database_says_it_is_active(monkeypatch, tmp_path):
+    _gale_db(tmp_path, game="muck")  # the database can lag behind Gale's window
     sent = _sent(monkeypatch, tmp_path, Settings().for_game("muck"))
-    assert sent == [([str(tmp_path / "Muck Solo.r2z")], True)]
+    assert sent == [(["--game", "muck"], False), ([str(tmp_path / "Muck Solo.r2z")], True)]
+
+
+def test_profile_files_are_written_outside_appdata(monkeypatch):
+    monkeypatch.delenv("GALETOOLS_PROFILE_DIR", raising=False)
+    assert "AppData" not in str(Settings().profile_export_dir)
 
 
 # ---------------------------------------------------------------------------- Thunderstore errors

@@ -37,7 +37,7 @@ def _parser(default_profile: str, game: str = "") -> argparse.ArgumentParser:
     s = sub.add_parser("install-local", help="importa un .zip local en Gale")
     s.add_argument("path")
     s = sub.add_parser("import-profile", help="crea un perfil nuevo con esos mods (+dependencias): escanea cada "
-                                              "paquete y Gale lo importa con una sola confirmación")
+                                              "paquete y Gale lo crea y descarga los mods")
     s.add_argument("name", help="nombre del perfil nuevo")
     s.add_argument("packages", nargs="*", help="Autor-Nombre[-versión] (sin versión: la última)")
     s.add_argument("-f", "--file", help="archivo con un paquete por línea (# para comentarios)")

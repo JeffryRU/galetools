@@ -91,12 +91,13 @@ class GaleCli:
         self._run(args + ["--install", str(path)], wait=4.0)
 
     def import_profile(self, path: Path) -> None:
-        """Gale treats a first argument ending in 'r2z' as a profile file and opens its import dialog for the
-        active game, so the game is switched first (a separate call: that argument cannot be combined)."""
+        """Gale treats a first argument ending in 'r2z' as a profile file and imports it into the ACTIVE game,
+        so the game is switched first (a separate call: that argument cannot be combined). The switch is always
+        sent: Gale's database can lag behind the game shown in its window, and a wrong guess would put the
+        profile in another game."""
         if not self.is_running():
             self._run([], wait=8.0)  # let Gale open and fetch Thunderstore before handling the file
-        if not self._already_active(None):
-            self._run(["--game", self.settings.game_slug], wait=3.0)
+        self._run(["--game", self.settings.game_slug], wait=3.0)
         self._run([str(path)], wait=2.0, focus_gale=True)
 
     def launch(self, profile: str | None, vanilla: bool) -> None:

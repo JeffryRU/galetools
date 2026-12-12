@@ -1,8 +1,8 @@
 """r2modman / Gale profile files (.r2z). Pure functions.
 
 A .r2z is a zip with an `export.r2x` YAML manifest at its root (plus optional config files). Gale opens one
-passed as its first command-line argument and shows its import dialog, so a whole profile is created and
-installed with a single confirmation in Gale's window.
+passed as its first command-line argument and imports it into the active game (Gale 1.24 does it without
+asking), so a whole profile is created and installed in one step.
 """
 from __future__ import annotations
 

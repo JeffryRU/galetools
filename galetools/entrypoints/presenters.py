@@ -82,8 +82,8 @@ def profile_import(o: ProfileImportOutcome) -> str:
     if o.blocked:
         out.append("\nNo se envió a Gale: el antivirus marcó " + ", ".join(o.blocked))
         return "\n".join(out)
-    out.append(f"\nEnviado a Gale ({o.file}). Gale abre su diálogo de importación: revisa el nombre y pulsa Import. "
-               "Descarga los mods él mismo.")
+    out.append(f"\nEnviado a Gale ({o.file}). Gale crea el perfil en {o.game} "
+               "y descarga los mods él mismo (sigue el progreso en su ventana).")
     return "\n".join(out)
 
 

@@ -27,6 +27,7 @@ Variables de entorno opcionales:
 | `GALETOOLS_PROFILE` | Perfil por defecto del juego por defecto (si no, `Default`) |
 | `GALE_EXE` | Ruta a `gale.exe` si no está en `Program Files\Gale` |
 | `GALETOOLS_GAME_DIR` | Carpeta del juego si no está en una biblioteca de Steam (`ROR2_DIR` sigue valiendo para RoR2) |
+| `GALETOOLS_PROFILE_DIR` | Dónde se guardan los `.r2z` de `import-profile` (por defecto `Documentos\galetools\profiles`, fuera de AppData para que Gale los vea aunque galetools corra dentro de una app empaquetada) |
 | `GALETOOLS_HOME` | Carpeta de caché, descargas y perfiles de prueba (por defecto `%LOCALAPPDATA%\galetools`) |
 
 ## CLI: `galectl`
@@ -42,8 +43,8 @@ galectl install Autor-Mod            escanea y, si el antivirus no detecta nada,
 galectl install-local mod.zip        importa un zip local en Gale (sin diálogo)
 galectl import-profile "Nombre" A-Mod B-Mod-1.2.3 [-f lista.txt]
                                      crea un perfil NUEVO con esos mods y todas sus dependencias: escanea
-                                     cada paquete y, si el antivirus no marca ninguno, Gale lo importa
-                                     con una sola confirmación en su ventana
+                                     cada paquete y, si el antivirus no marca ninguno, Gale lo crea
+                                     en ese juego y descarga los mods
 galectl verify [--fix]               compara cada mod con su paquete oficial; --fix restaura lo que falte
 galectl log                          resumen del último LogOutput.log: errores agrupados y mods que no cargaron
 galectl launch [--vanilla]           lanza el juego con el perfil

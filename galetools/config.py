@@ -99,6 +99,13 @@ class Settings:
         return self.devkit_dll or self.tools_home / "devkit" / "VanillaPlusDevKit.dll"
 
     @property
+    def profile_export_dir(self) -> Path:
+        """Where .r2z files for Gale are written (GALETOOLS_PROFILE_DIR, or Documents/galetools/profiles).
+        Not under AppData: packaged apps (such as the Claude desktop app, which runs the MCP server) get a
+        private copy of new AppData folders, and Gale could not open the file there."""
+        return _env_path("GALETOOLS_PROFILE_DIR") or Path.home() / "Documents" / "galetools" / "profiles"
+
+    @property
     def profiles_dir(self) -> Path:
         return self.gale_data / self.game_slug / "profiles"
 
