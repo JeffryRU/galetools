@@ -208,3 +208,23 @@ def test_thunderstore_gives_a_readable_error(monkeypatch):
     with pytest.raises(GaleToolsError, match="404"):
         thunderstore.ThunderstoreRegistry(Settings())._get("https://thunderstore.io/x")
     assert len(calls) == 1  # not retried
+
+
+def test_download_falls_back_to_the_cdn(monkeypatch, tmp_path):
+    from galetools.adapters import thunderstore
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("manifest.json", "{}")
+    asked = []
+
+    def fake_get(self, url, timeout=120):
+        asked.append(url)
+        if url.startswith(thunderstore.CDN):
+            return buf.getvalue()
+        raise GaleToolsError("Thunderstore respondió 503")
+
+    monkeypatch.setattr(thunderstore.ThunderstoreRegistry, "_get", fake_get)
+    reg = thunderstore.ThunderstoreRegistry(Settings(tools_home=tmp_path))
+    path = reg.download(R("MichMcb-MuckSaveGame-0.9.1"))
+    assert zipfile.is_zipfile(path)
+    assert asked[-1] == f"{thunderstore.CDN}/MichMcb-MuckSaveGame-0.9.1.zip"

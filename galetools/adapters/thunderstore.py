@@ -13,6 +13,7 @@ from ..domain.errors import GaleToolsError
 from ..domain.models import PackageInfo, PackageRef
 
 BASE = "https://thunderstore.io"
+CDN = "https://gcdn.thunderstore.io/live/repository/packages"  # same zips; up when the download view is not
 RETRY_DELAYS = (2.0, 6.0)  # seconds before the 2nd and 3rd attempt on a temporary server error
 
 
@@ -86,7 +87,16 @@ class ThunderstoreRegistry:
         dest = self.settings.tools_home / "downloads" / str(ref) / "package.zip"
         if not dest.is_file():
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(self._get(f"{BASE}/package/download/{ref.owner}/{ref.name}/{ref.version}/", timeout=600))
+            try:
+                data = self._get(f"{BASE}/package/download/{ref.owner}/{ref.name}/{ref.version}/", timeout=600)
+            except GaleToolsError as first:
+                try:
+                    data = self._get(f"{CDN}/{ref.full_name}-{ref.version}.zip", timeout=600)
+                except GaleToolsError:
+                    raise first
+            tmp = dest.with_suffix(".part")
+            tmp.write_bytes(data)
+            tmp.replace(dest)
         if not zipfile.is_zipfile(dest):
             dest.unlink(missing_ok=True)
             raise GaleToolsError(f"La descarga de {ref} no es un zip válido.")
