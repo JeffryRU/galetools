@@ -37,7 +37,7 @@ class LoadTestService:
             settings: LoadTestSettings | None = None) -> LoadTestResult:
         s = settings or LoadTestSettings()
         if self.game.running_pids():
-            raise GaleToolsError("Risk of Rain 2 ya está abierto. Ciérralo antes de lanzar una prueba.")
+            raise GaleToolsError(f"{self.game.name} ya está abierto. Ciérralo antes de lanzar una prueba.")
 
         mods = [m for m in self.profiles.installed_mods(profile) if m.enabled]
         known = {m.full_name.lower() for m in mods}

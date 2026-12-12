@@ -84,6 +84,8 @@ class DevKitService:
               timeout: float = 300, keep: bool = False) -> DevKitSession:
         """keep=True reuses the previous test profile as it was left (its configs and files), e.g. to check that
         something a mod saved in one session is still there after restarting the game."""
+        if not self.settings.game.devkit:
+            raise GaleToolsError(f"El DevKit solo existe para Risk of Rain 2, no para {self.settings.game.name}.")
         if self.game.running_pids():
             raise GaleToolsError("Risk of Rain 2 ya está abierto. Ciérralo antes de iniciar una sesión de prueba.")
         # A previous session that crashed or was killed may not have restored the player's settings yet.

@@ -1,4 +1,4 @@
-"""ModManager adapter: drives Gale through its own command line and ror2mm:// deep links.
+"""ModManager adapter: drives Gale through its own command line, ror2mm:// deep links and .r2z profile files.
 
 Gale is single-instance, so a second gale.exe forwards its arguments to the open window. Gale then calls
 set_focus() on its window (no option against it); `KeepFocus` gives the user's window back its place.
@@ -34,11 +34,12 @@ class GaleCli:
                 return c
         raise GaleToolsError("No encuentro gale.exe. Define la variable de entorno GALE_EXE con su ruta.")
 
-    def _run(self, args: list[str], wait: float) -> None:
+    def _run(self, args: list[str], wait: float, focus_gale: bool = False) -> None:
         """Runs gale.exe with `args`. Gale brings its window to the front when it gets them; unless
-        GALETOOLS_FOCUS=gale, the user's window is given back the focus (adapters/focus.py)."""
+        GALETOOLS_FOCUS=gale or `focus_gale` (the user has to answer a dialog there), the user's window is
+        given back the focus (adapters/focus.py)."""
         flags = getattr(subprocess, "DETACHED_PROCESS", 0)
-        keep = os.environ.get("GALETOOLS_FOCUS", "").lower() != "gale"
+        keep = not focus_gale and os.environ.get("GALETOOLS_FOCUS", "").lower() != "gale"
         with KeepFocus(pids_of("gale.exe") if keep else set()) as focus:
             subprocess.Popen([str(self.exe()), *args], close_fds=True, creationflags=flags)
             if keep:
@@ -88,6 +89,15 @@ class GaleCli:
         if not self._already_active(profile):
             args = ["--game", self.settings.game_slug] + (["--profile", profile] if profile else [])
         self._run(args + ["--install", str(path)], wait=4.0)
+
+    def import_profile(self, path: Path) -> None:
+        """Gale treats a first argument ending in 'r2z' as a profile file and opens its import dialog for the
+        active game, so the game is switched first (a separate call: that argument cannot be combined)."""
+        if not self.is_running():
+            self._run([], wait=8.0)  # let Gale open and fetch Thunderstore before handling the file
+        if not self._already_active(None):
+            self._run(["--game", self.settings.game_slug], wait=3.0)
+        self._run([str(path)], wait=2.0, focus_gale=True)
 
     def launch(self, profile: str | None, vanilla: bool) -> None:
         args = ["--game", self.settings.game_slug]

@@ -78,6 +78,9 @@ class FakeRegistry:
     def download(self, ref):
         return self.zips[str(ref)]
 
+    def dependencies(self, ref):
+        return [PackageRef.parse(d) for d in getattr(self, "deps", {}).get(str(ref), [])]
+
 
 class FakeManager:
     def __init__(self):
@@ -98,6 +101,9 @@ class FakeManager:
     def launch(self, profile, vanilla):
         self.calls.append(("launch", profile, vanilla))
 
+    def import_profile(self, path):
+        self.calls.append(("import", path.name))
+
 
 class FakeClock:
     def __init__(self):
@@ -114,6 +120,8 @@ class FakeClock:
 
 
 class FakeGame:
+    name = "Risk of Rain 2"
+
     def __init__(self):
         self.pids: set[int] = set()
         self.killed: set[int] = set()

@@ -16,6 +16,7 @@ from .application.devkit import DevKitService
 from .application.diagnostics import DiagnosticsService
 from .application.installing import InstallService
 from .application.loadtest import LoadTestService
+from .application.profileimport import ProfileImportService
 from .application.scanning import ScanService
 from .application.verification import VerifyService
 from .config import Settings
@@ -28,6 +29,7 @@ class App:
     profiles: ProfileService
     scanner: ScanService
     installer: InstallService
+    profile_import: ProfileImportService
     verifier: VerifyService
     diagnostics: DiagnosticsService
     loadtests: LoadTestService
@@ -56,6 +58,8 @@ def build_app(settings: Settings | None = None) -> App:
         profiles=ProfileService(profiles_repo, manager, game),
         scanner=scanner,
         installer=InstallService(catalog, manager, scanner, profiles_repo),
+        profile_import=ProfileImportService(catalog, registry, manager, scanner, profiles_repo,
+                                            settings.tools_home / "profiles", settings.game_slug),
         verifier=VerifyService(profiles_repo, registry),
         diagnostics=DiagnosticsService(profiles_repo),
         loadtests=LoadTestService(profiles_repo, game, JsonFileCache(settings), SystemClock()),

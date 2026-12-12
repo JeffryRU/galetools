@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -12,23 +13,41 @@ from ..domain.errors import GaleToolsError
 from ..domain.models import PackageInfo, PackageRef
 
 BASE = "https://thunderstore.io"
+RETRY_DELAYS = (2.0, 6.0)  # seconds before the 2nd and 3rd attempt on a temporary server error
 
 
 class ThunderstoreRegistry:
     def __init__(self, settings: Settings):
         self.settings = settings
         self._index: list[PackageInfo] | None = None
+        self._raw: dict[str, dict] = {}
 
     def _get(self, url: str, timeout: int = 120) -> bytes:
+        """GET with a couple of retries on temporary errors (429, 5xx, network); any failure becomes a
+        GaleToolsError with a readable message."""
         req = urllib.request.Request(url, headers={"User-Agent": self.settings.user_agent})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
+        for attempt in range(len(RETRY_DELAYS) + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return resp.read()
+            except urllib.error.HTTPError as e:
+                temporary = e.code == 429 or e.code >= 500
+                if not temporary or attempt == len(RETRY_DELAYS):
+                    hint = " Thunderstore no responde; suele ser temporal, prueba en unos minutos." if temporary else ""
+                    raise GaleToolsError(f"Thunderstore respondió {e.code} a {url}.{hint}")
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                if attempt == len(RETRY_DELAYS):
+                    raise GaleToolsError(f"No pude conectar con Thunderstore ({url}): {e}")
+            time.sleep(RETRY_DELAYS[attempt])
+        raise AssertionError("unreachable")
 
     def info(self, ref: PackageRef) -> PackageInfo:
         try:
             data = json.loads(self._get(f"{BASE}/api/experimental/package/{ref.owner}/{ref.name}/"))
-        except Exception as e:  # noqa: BLE001
+        except GaleToolsError as e:
             raise GaleToolsError(f"No encuentro {ref.full_name} en Thunderstore ({e}).")
+        except ValueError as e:
+            raise GaleToolsError(f"Respuesta no válida de Thunderstore para {ref.full_name} ({e}).")
         latest = data["latest"]
         return PackageInfo(
             ref=PackageRef(data["namespace"], data["name"]),
@@ -47,8 +66,19 @@ class ThunderstoreRegistry:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(self._get(f"{BASE}/c/{self.settings.game_slug}/api/v1/package/", timeout=600))
             raw = json.loads(path.read_text(encoding="utf-8"))
+            self._raw = {p["full_name"].lower(): p for p in raw if p.get("versions") and p.get("full_name")}
             self._index = [_from_listing(p) for p in raw if p.get("versions")]
         return self._index
+
+    def dependencies(self, ref: PackageRef) -> list[PackageRef]:
+        self.all_packages()
+        listing = self._raw.get(ref.full_name.lower())
+        if listing is None:
+            raise GaleToolsError(f"{ref.full_name} no está en Thunderstore para {self.settings.game.name}.")
+        version = next((v for v in listing["versions"] if v.get("version_number") == ref.version), None)
+        if version is None:
+            raise GaleToolsError(f"{ref.full_name} no tiene la versión {ref.version}.")
+        return [PackageRef.parse(d) for d in version.get("dependencies") or []]
 
     def download(self, ref: PackageRef) -> Path:
         if not ref.version:

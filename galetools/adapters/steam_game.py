@@ -1,4 +1,4 @@
-"""GameRunner adapter: starts Risk of Rain 2 through Steam with BepInEx pointed at a given profile.
+"""GameRunner adapter: starts the game (Risk of Rain 2, Muck...) through Steam with BepInEx pointed at a given profile.
 
 Uses the same doorstop 4 arguments Gale uses, so no files of the game folder are modified.
 """
@@ -11,24 +11,28 @@ from ..config import Settings
 from ..domain.errors import GaleToolsError
 from . import windows
 
-EXE = "Risk of Rain 2.exe"
-
 
 class SteamGameRunner:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.game = settings.game
+
+    @property
+    def name(self) -> str:
+        return self.game.name
 
     def game_dir(self) -> Path:
-        if self.settings.game_dir and (self.settings.game_dir / EXE).is_file():
+        exe = self.game.exe
+        if self.settings.game_dir and (self.settings.game_dir / exe).is_file():
             return self.settings.game_dir
         for lib in windows.steam_libraries():
-            d = lib / "steamapps" / "common" / "Risk of Rain 2"
-            if (d / EXE).is_file():
+            d = lib / "steamapps" / "common" / self.game.folder
+            if (d / exe).is_file():
                 return d
-        raise GaleToolsError("No encuentro Risk of Rain 2. Define ROR2_DIR con la carpeta del juego.")
+        raise GaleToolsError(f"No encuentro {self.game.name}. Define GALETOOLS_GAME_DIR con la carpeta del juego.")
 
     def build_id(self) -> str:
-        dll = self.game_dir() / "Risk of Rain 2_Data" / "Managed" / "RoR2.dll"
+        dll = self.game_dir() / self.game.data_dir / "Managed" / self.game.main_assembly
         try:
             st = dll.stat()
             return f"{st.st_size}-{int(st.st_mtime)}"
@@ -36,7 +40,7 @@ class SteamGameRunner:
             return "desconocido"
 
     def running_pids(self) -> set[int]:
-        return windows.pids_of(EXE)
+        return windows.pids_of(self.game.exe)
 
     def start_with_profile(self, profile_dir: Path, extra_args: list[str] | None = None) -> None:
         if not (self.game_dir() / "winhttp.dll").is_file():

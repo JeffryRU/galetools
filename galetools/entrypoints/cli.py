@@ -7,14 +7,17 @@ import sys
 from pathlib import Path
 
 from ..application.loadtest import LoadTestSettings
+from ..config import GAMES, Settings
 from ..container import App, build_app
 from ..domain.errors import GaleToolsError
 from ..domain.models import PackageRef
 from . import presenters as view
 
 
-def _parser(default_profile: str) -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="galectl", description="Herramientas para Gale y Risk of Rain 2.")
+def _parser(default_profile: str, game: str = "") -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="galectl", description="Herramientas para Gale (Risk of Rain 2, Muck...).")
+    p.add_argument("-g", "--game", default=game, choices=sorted(GAMES),
+                   help=f"juego de Gale (por defecto: {game or 'riskofrain2'}; cámbialo con GALETOOLS_GAME)")
     p.add_argument("-p", "--profile", default=default_profile,
                    help=f"perfil de Gale (por defecto: {default_profile}; cámbialo con GALETOOLS_PROFILE)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -33,6 +36,13 @@ def _parser(default_profile: str) -> argparse.ArgumentParser:
     s.add_argument("--no-scan", action="store_true")
     s = sub.add_parser("install-local", help="importa un .zip local en Gale")
     s.add_argument("path")
+    s = sub.add_parser("import-profile", help="crea un perfil nuevo con esos mods (+dependencias): escanea cada "
+                                              "paquete y Gale lo importa con una sola confirmación")
+    s.add_argument("name", help="nombre del perfil nuevo")
+    s.add_argument("packages", nargs="*", help="Autor-Nombre[-versión] (sin versión: la última)")
+    s.add_argument("-f", "--file", help="archivo con un paquete por línea (# para comentarios)")
+    s.add_argument("--no-scan", action="store_true")
+    s.add_argument("--no-defender", action="store_true")
     s = sub.add_parser("verify", help="comprueba que no falten archivos en los mods")
     s.add_argument("--fix", action="store_true", help="restaura desde el paquete oficial lo que falte")
     s.add_argument("--only")
@@ -64,7 +74,9 @@ def _parser(default_profile: str) -> argparse.ArgumentParser:
 
 
 def run(app: App, argv: list[str] | None = None) -> str:
-    a = _parser(app.settings.default_profile).parse_args(argv)
+    a = _parser(app.settings.default_profile, app.settings.game_slug).parse_args(argv)
+    if a.game and a.game != app.settings.game_slug:
+        return run(build_app(app.settings.for_game(a.game)), argv)
     profile = a.profile
     tests = LoadTestSettings(settle_seconds=getattr(a, "settle", 45))
     match a.cmd:
@@ -83,14 +95,18 @@ def run(app: App, argv: list[str] | None = None) -> str:
             return view.install(app.installer.install(PackageRef.parse(a.package), profile, scan_first=not a.no_scan))
         case "install-local":
             path = app.installer.install_local(Path(a.path), profile)
-            return f"Enviado a Gale: importar mod local {path.name} en '{profile}'"
+            return f"Enviado a Gale: importar mod local {path.name} en '{profile}' ({app.settings.game.name})"
+        case "import-profile":
+            refs = [PackageRef.parse(x) for x in [*a.packages, *_read_package_file(a.file)]]
+            return view.profile_import(app.profile_import.import_profile(
+                a.name, refs, scan_first=not a.no_scan, run_malware_scan=not a.no_defender))
         case "verify":
             return view.verify(app.verifier.verify_profile(profile, fix=a.fix, only=a.only))
         case "log":
             return view.diagnosis(app.diagnostics.diagnose(profile))
         case "launch":
             app.installer.launch(profile, a.vanilla)
-            return "Lanzando Risk of Rain 2 " + ("sin mods" if a.vanilla else f"con el perfil '{profile}'")
+            return f"Lanzando {app.settings.game.name} " + ("sin mods" if a.vanilla else f"con el perfil '{profile}'")
         case "test":
             return view.load_test(app.loadtests.run_vs_baseline(profile, a.mods, tests))
         case "test-each":
@@ -100,6 +116,16 @@ def run(app: App, argv: list[str] | None = None) -> str:
         case "devkit":
             return _devkit(app, a, profile)
     raise GaleToolsError(f"Comando desconocido: {a.cmd}")
+
+
+def _read_package_file(path: str | None) -> list[str]:
+    if not path:
+        return []
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError as e:
+        raise GaleToolsError(f"No puedo leer {path}: {e}")
+    return [line.split("#", 1)[0].strip() for line in lines if line.split("#", 1)[0].strip()]
 
 
 def _devkit(app: App, a: argparse.Namespace, profile: str) -> str:
@@ -126,7 +152,12 @@ def main(argv: list[str] | None = None) -> int:
     except AttributeError:
         pass
     try:
-        print(run(build_app(), argv))
+        settings = Settings.from_env()
+        # The game decides the default profile and paths, so it is read before building the app.
+        pre = argparse.ArgumentParser(add_help=False)
+        pre.add_argument("-g", "--game")
+        known, _ = pre.parse_known_args(argv)
+        print(run(build_app(settings.for_game(known.game)), argv))
         return 0
     except GaleToolsError as e:
         print("Error: " + str(e), file=sys.stderr)
