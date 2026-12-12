@@ -58,7 +58,7 @@ def _parser(default_profile: str, game: str = "") -> argparse.ArgumentParser:
         if name == "bisect":
             s.add_argument("error_text")
         s.add_argument("--settle", type=int, default=45, help="segundos sin actividad en el log antes de cerrar")
-    dk = sub.add_parser("devkit", help="sesiones de prueba controladas (Vanilla+ DevKit; sin logros ni guardado)")
+    dk = sub.add_parser("devkit", help="sesiones de prueba controladas (Vanilla+ DevKit en RoR2, Muck DevKit en Muck; sin logros ni guardado)")
     dsub = dk.add_subparsers(dest="devkit_cmd", required=True)
     s = dsub.add_parser("start", help="abre una sesión de prueba (todos los mods activos o solo los indicados)")
     s.add_argument("mods", nargs="*")

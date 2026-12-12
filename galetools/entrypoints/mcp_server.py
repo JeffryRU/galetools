@@ -49,7 +49,7 @@ def _p(profile: str, game: str = "") -> str:
 def gale_status(game: str = "") -> str:
     """Whether Gale and the game are running, the game folder, and the game's Gale profiles.
     Every tool takes `game`: the Gale/Thunderstore slug (riskofrain2, muck); empty = GALETOOLS_GAME or
-    riskofrain2. The devkit_* tools are Risk of Rain 2 only."""
+    riskofrain2. The devkit_* tools work for riskofrain2 (Vanilla+ DevKit) and muck (Muck DevKit)."""
     return _safe(lambda: view.status(_a(game).profiles.status()))
 
 
@@ -146,36 +146,42 @@ def bisect_error(error_text: str, profile: str = "", settle_seconds: int = 45, g
 
 @mcp.tool()
 def devkit_start(mods: list[str] | None = None, profile: str = "", width: int = 640, height: int = 360,
-                 keep: bool = False) -> str:
+                 keep: bool = False, game: str = "riskofrain2") -> str:
     """Opens a remote-controlled TEST session: a throw-away copy of the profile (all enabled mods, or only
-    `mods` + dependencies) plus the Vanilla+ DevKit, in a small muted window behind the others. Achievements,
-    profile saving, settings, run history and ProperSave are isolated, so the player's progress is never touched;
-    the player's window settings are backed up and restored by devkit_stop. Refuses if the game is already open.
-    keep=True reuses the previous test profile as it was left (to test persistence across restarts)."""
-    return _safe(lambda: view.devkit_started(_a("riskofrain2").devkit.start(_p(profile), mods or None, width, height, keep=keep)))
+    `mods` + dependencies) plus the game's DevKit, in a small muted window behind the others. Achievements,
+    Steam stats, settings and saves are blocked or redirected into the copy, so the player's progress is never
+    touched; the player's data outside the profile is backed up and restored by devkit_stop. Refuses if the game
+    is already open. keep=True reuses the previous test profile as it was left (to test persistence across
+    restarts). game: riskofrain2 or muck (Muck lobbies created by the DevKit are always private)."""
+    return _safe(lambda: view.devkit_started(_a(game).devkit.start(_p(profile, game), mods or None, width, height, keep=keep)))
 
 
 @mcp.tool()
-def devkit_command(cmd: str, args: dict | None = None, timeout: float = 180) -> str:
-    """Sends a command to the running DevKit session and returns its JSON result. Commands: help, status, mods,
+def devkit_command(cmd: str, args: dict | None = None, timeout: float = 180, game: str = "riskofrain2") -> str:
+    """Sends a command to the running DevKit session and returns its JSON result. `help` lists them all.
+    Muck: status, mods, list {what:items|powerups|mobs, filter}, start_game {difficulty:Easy|Normal|Gamer,
+    gamemode:Survival|Versus|Creative, friendly_fire, seed}, give {item,amount}, powerup {name,count}, god {on},
+    heal, tp {x,y,z|dx,dy,dz}, kill_mobs {radius}, spawn_mob {name,count,distance}, timescale {value}, players,
+    die, revive, screenshot {name}, ui_buttons, ui_click {text}, chat {text}, wait {seconds}, quit.
+    Risk of Rain 2: help, status, mods,
     start_run {survivor,difficulty,artifacts}, stage {scene}, give {item,count}, equip {equipment}, money {amount},
     god {on}, tp {x,y,z|to:'teleporter'}, kill_enemies, timescale {value}, tab {on}, screenshot {name} (returns a
     .png path you can read), console {cmd}, walk {forward,right,seconds,jump,sprint}, interactables {radius},
     interact {name}, wait {seconds}, quit."""
-    return _safe(lambda: json.dumps(_a("riskofrain2").devkit.command(cmd, args or {}, timeout), ensure_ascii=False, indent=2))
+    return _safe(lambda: json.dumps(_a(game).devkit.command(cmd, args or {}, timeout), ensure_ascii=False, indent=2))
 
 
 @mcp.tool()
-def devkit_log() -> str:
+def devkit_log(game: str = "riskofrain2") -> str:
     """Summary of the current/last DevKit session: grouped errors with stack traces and context, FPS / 1% low /
     worst frame / GC per scene, frame spikes, deaths, out-of-bounds zones, commands and the last player state."""
-    return _safe(lambda: view.devkit_summary(*_a("riskofrain2").devkit.summary()))
+    return _safe(lambda: view.devkit_summary(*_a(game).devkit.summary()))
 
 
 @mcp.tool()
-def devkit_stop() -> str:
-    """Closes the DevKit test session (asks the game to quit, kills it after 30 s)."""
-    return _safe(_a("riskofrain2").devkit.stop)
+def devkit_stop(game: str = "riskofrain2") -> str:
+    """Closes the DevKit test session (asks the game to quit, kills it after 30 s) and restores the player's data."""
+    return _safe(_a(game).devkit.stop)
 
 
 def main() -> None:

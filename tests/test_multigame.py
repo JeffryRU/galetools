@@ -233,3 +233,21 @@ def test_download_falls_back_to_the_cdn(monkeypatch, tmp_path):
     path = reg.download(R("MichMcb-MuckSaveGame-0.9.1"))
     assert zipfile.is_zipfile(path)
     assert asked[-1] == f"{thunderstore.CDN}/MichMcb-MuckSaveGame-0.9.1.zip"
+
+
+def test_doorstop_arguments_follow_the_pack_version(tmp_path):
+    from galetools.adapters.steam_game import doorstop_args
+    pre = tmp_path / "BepInEx" / "core" / "BepInEx.Preloader.dll"
+    v4 = tmp_path / "ror2"
+    v4.mkdir()
+    (v4 / ".doorstop_version").write_text("4.0.0", encoding="utf-8")
+    assert doorstop_args(v4, pre)[:3] == ["--doorstop-enabled", "true", "--doorstop-target-assembly"]
+    muck = tmp_path / "muck"          # BepInExPack_Muck: doorstop 3, only the start script is copied
+    muck.mkdir()
+    (muck / "start_game_bepinex.sh").write_text('        --doorstop-target)\n', encoding="utf-8")
+    assert doorstop_args(muck, pre)[:3] == ["--doorstop-enable", "true", "--doorstop-target"]
+    ini = tmp_path / "ini"
+    ini.mkdir()
+    (ini / "doorstop_config.ini").write_text("[UnityDoorstop]\nenabled=true\n", encoding="utf-8")
+    assert doorstop_args(ini, pre)[0] == "--doorstop-enable"
+    assert doorstop_args(tmp_path / "none", pre)[0] == "--doorstop-enabled"

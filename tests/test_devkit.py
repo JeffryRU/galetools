@@ -168,3 +168,66 @@ def test_player_data_guard_restores_everything(tmp_path):
     assert not (data / "ProperSave" / "Saves" / "new-save.json").exists()
     assert (data / "Player.log").exists()
     assert len(actions) == 3
+
+
+# --------------------------------------------------------------------------------------------- Muck
+
+def _muck_service(tmp_path):
+    from galetools.config import GAMES
+    dll = tmp_path / "MuckDevKit.dll"
+    dll.write_bytes(b"dll")
+    settings = Settings(game=GAMES["muck"], tools_home=tmp_path / "tools", devkit_dll=dll)
+    profiles = FakeProfiles({"Muck Multi": [mod("A-Mod")]}, tmp=tmp_path / "tools" / "test-profiles")
+    game = FakeGame()
+    svc = DevKitService(profiles, game, FakeDevKitChannel(), FakeClock(), settings, FakeGuard())
+    return svc, profiles, game
+
+
+def test_muck_session_uses_its_own_plugin_profile_and_backup(tmp_path):
+    svc, profiles, game = _muck_service(tmp_path)
+    test_dir = tmp_path / "tools" / "test-profiles" / "devkit-muck"
+
+    def launched():
+        game.pids = {9}
+        info = test_dir / "devkit" / "server.json"
+        info.parent.mkdir(parents=True, exist_ok=True)
+        info.write_text('{}', encoding="utf-8")
+    game.on_start = launched
+    svc.start("Muck Multi")
+    assert profiles.last_test == ("devkit-muck", ["A-Mod"])       # never shares Risk of Rain 2's test profile
+    assert profiles.plugins[0][1:] == ("MuckDevKit.dll", "MuckDevKit")
+    assert not getattr(profiles, "configs", [])                    # no ProperSave in Muck
+    assert svc._player_backup.name == "player-backup-muck"
+    assert svc._state_file.name == "session-muck.json"
+
+
+def test_game_info_devkit_paths():
+    from galetools.config import GAMES
+    muck, ror2 = GAMES["muck"], GAMES["riskofrain2"]
+    assert muck.devkit and ror2.devkit
+    assert muck.registry_key == r"HKCU\Software\Dani\Muck"
+    assert ror2.registry_key == r"HKCU\Software\Hopoo Games, LLC\Risk of Rain 2"
+    assert Settings(game=muck, tools_home=Path("T")).devkit_path == Path("T") / "devkit" / "MuckDevKit.dll"
+    assert Settings(tools_home=Path("T")).devkit_path == Path("T") / "devkit" / "VanillaPlusDevKit.dll"
+
+
+def test_guard_watches_the_games_own_folders(tmp_path, monkeypatch):
+    from galetools.config import GAMES
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    guard = FilePlayerDataGuard(Settings(game=GAMES["muck"]), game_dir=tmp_path / "Muck", use_registry=False)
+    dirs = guard.watched_dirs()
+    assert tmp_path / "AppData" / "LocalLow" / "Dani" / "Muck" in dirs
+    assert tmp_path / "Muck" / "Saves" in dirs
+    assert not any("Risk of Rain 2" in str(d) for d in dirs)
+
+
+def test_restore_never_deletes_outside_the_backed_up_folders(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    (b / "other-game-save.dat").write_text("keep me", encoding="utf-8")
+    backup = tmp_path / "backup"
+    FilePlayerDataGuard(Settings(), dirs=[a], use_registry=False).backup(backup)
+    # restoring with a guard that watches more folders (e.g. another game's) must not touch them
+    FilePlayerDataGuard(Settings(), dirs=[a, b], use_registry=False).restore(backup)
+    assert (b / "other-game-save.dat").read_text(encoding="utf-8") == "keep me"

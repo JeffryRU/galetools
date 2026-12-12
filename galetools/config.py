@@ -24,7 +24,20 @@ class GameInfo:
     folder: str          # steamapps/common/<folder>
     exe: str
     main_assembly: str   # <exe name>_Data/Managed/<main_assembly>, used to notice game updates
-    devkit: bool = False  # the Vanilla+ DevKit test harness only exists for Risk of Rain 2
+    # Test harness (DevKit) of this game: plugin folder name = DLL name without ".dll". Empty = no DevKit.
+    devkit_plugin: str = ""
+    # Player data a test session could touch, snapshotted before it and restored after it:
+    unity_company: str = ""            # Unity's company/product: LocalLow\<company>\<name> and HKCU\Software\…
+    game_data_dirs: tuple[str, ...] = ()  # folders inside the game folder (relative paths)
+
+    @property
+    def devkit(self) -> bool:
+        return bool(self.devkit_plugin)
+
+    @property
+    def registry_key(self) -> str:
+        """Where Unity keeps PlayerPrefs (window size, and for some games every setting)."""
+        return rf"HKCU\Software\{self.unity_company}\{self.name}" if self.unity_company else ""
 
     @property
     def data_dir(self) -> str:
@@ -33,8 +46,12 @@ class GameInfo:
 
 GAMES: dict[str, GameInfo] = {
     g.slug: g for g in (
-        GameInfo("riskofrain2", "Risk of Rain 2", 632360, "Risk of Rain 2", "Risk of Rain 2.exe", "RoR2.dll", devkit=True),
-        GameInfo("muck", "Muck", 1625450, "Muck", "Muck.exe", "Assembly-CSharp.dll"),
+        GameInfo("riskofrain2", "Risk of Rain 2", 632360, "Risk of Rain 2", "Risk of Rain 2.exe", "RoR2.dll",
+                 devkit_plugin="VanillaPlusDevKit", unity_company="Hopoo Games, LLC",
+                 game_data_dirs=("Risk of Rain 2_Data/RunReports", "Risk of Rain 2_Data/Config")),
+        # MuckSaveGame writes its saves to <game>/Saves.
+        GameInfo("muck", "Muck", 1625450, "Muck", "Muck.exe", "Assembly-CSharp.dll",
+                 devkit_plugin="MuckDevKit", unity_company="Dani", game_data_dirs=("Saves",)),
     )
 }
 DEFAULT_GAME = "riskofrain2"
@@ -95,8 +112,9 @@ class Settings:
 
     @property
     def devkit_path(self) -> Path:
-        """The Vanilla+ DevKit plugin DLL (GALETOOLS_DEVKIT, or <tools_home>/devkit/VanillaPlusDevKit.dll)."""
-        return self.devkit_dll or self.tools_home / "devkit" / "VanillaPlusDevKit.dll"
+        """The game's DevKit plugin DLL (GALETOOLS_DEVKIT, or <tools_home>/devkit/<plugin>.dll: VanillaPlusDevKit.dll
+        for Risk of Rain 2, MuckDevKit.dll for Muck)."""
+        return self.devkit_dll or self.tools_home / "devkit" / f"{self.game.devkit_plugin or 'DevKit'}.dll"
 
     @property
     def profile_export_dir(self) -> Path:

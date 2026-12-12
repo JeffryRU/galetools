@@ -1,11 +1,12 @@
 """PlayerDataGuard adapter: snapshot and restore of everything a test session could write outside its profile.
 
 Mods do not all respect the game's save settings (some build paths to %USERPROFILE%\\AppData\\LocalLow by hand), so a
-test session is isolated by snapshotting the player's data before it starts and putting it back afterwards:
-  - LocalLow\\Hopoo Games, LLC\\Risk of Rain 2   (ProperSave saves, mod data; *.log files are ignored)
-  - Steam\\userdata\\<id>\\632360                  (user profiles, cloud config)
-  - <game>\\Risk of Rain 2_Data\\RunReports and \\Config (run history, config.cfg)
-  - HKCU\\Software\\Hopoo Games, LLC\\Risk of Rain 2 (Unity window size / mode)
+test session is isolated by snapshotting the player's data before it starts and putting it back afterwards
+(paths come from the game's GameInfo):
+  - LocalLow\\<company>\\<game>     (Risk of Rain 2: ProperSave saves, mod data; *.log files are ignored)
+  - Steam\\userdata\\<id>\\<app id>   (user profiles, cloud config)
+  - folders inside the game folder (Risk of Rain 2: RunReports and Config; Muck: Saves of MuckSaveGame)
+  - HKCU\\Software\\<company>\\<game>  (Unity PlayerPrefs: window size / mode; Muck keeps every setting there)
 On restore, changed or deleted files are copied back and files that did not exist before are removed.
 """
 from __future__ import annotations
@@ -20,8 +21,6 @@ from pathlib import Path
 from ..config import Settings
 from ..domain.errors import GaleToolsError
 from . import windows
-
-REGISTRY_KEY = r"HKCU\Software\Hopoo Games, LLC\Risk of Rain 2"
 
 
 def _hash(path: Path) -> str:
@@ -44,7 +43,8 @@ class FilePlayerDataGuard:
         if self._dirs is not None:
             return self._dirs
         home = Path(os.environ.get("USERPROFILE", Path.home()))
-        dirs = [home / "AppData" / "LocalLow" / "Hopoo Games, LLC" / "Risk of Rain 2"]
+        game = self.settings.game
+        dirs = [home / "AppData" / "LocalLow" / game.unity_company / game.name] if game.unity_company else []
         try:
             for user in (windows.steam_dir() / "userdata").iterdir():
                 if (user / str(self.settings.steam_app_id)).is_dir():
@@ -52,17 +52,16 @@ class FilePlayerDataGuard:
         except OSError:
             pass
         if self._game_dir:
-            data = self._game_dir / "Risk of Rain 2_Data"
-            dirs += [data / "RunReports", data / "Config"]
+            dirs += [self._game_dir / rel for rel in game.game_data_dirs]
         return dirs
 
     @staticmethod
     def _ignored(path: Path) -> bool:
         return path.suffix.lower() == ".log"
 
-    def _files(self) -> list[Path]:
+    def _files(self, dirs: list[Path] | None = None) -> list[Path]:
         out = []
-        for d in self.watched_dirs():
+        for d in self.watched_dirs() if dirs is None else dirs:
             if d.is_dir():
                 out += [f for f in d.rglob("*") if f.is_file() and not self._ignored(f)]
         return out
@@ -80,12 +79,18 @@ class FilePlayerDataGuard:
             manifest[str(f)] = {"copy": rel, "sha256": _hash(f)}
         (dest / "manifest.json").write_text(json.dumps({"dirs": [str(d) for d in self.watched_dirs()],
                                                         "files": manifest}, indent=1), encoding="utf-8")
-        if self.use_registry:
-            result = subprocess.run(["reg", "export", REGISTRY_KEY, str(dest / "registry.reg"), "/y"],
+        key = self.settings.game.registry_key
+        if self.use_registry and key and self._key_exists(key):
+            result = subprocess.run(["reg", "export", key, str(dest / "registry.reg"), "/y"],
                                     capture_output=True, check=False)
             if result.returncode != 0:
                 raise GaleToolsError("No se pudo guardar la configuración de ventana del juego (registro).")
         return len(manifest)
+
+    @staticmethod
+    def _key_exists(key: str) -> bool:
+        """A game never started yet has no key; there is then nothing to back up (and nothing to restore)."""
+        return subprocess.run(["reg", "query", key], capture_output=True, check=False).returncode == 0
 
     def restore(self, src: Path) -> list[str]:
         try:
@@ -94,7 +99,8 @@ class FilePlayerDataGuard:
             raise GaleToolsError(f"Copia de seguridad incompleta en {src}; no se restaura nada.")
         saved: dict[str, dict] = data["files"]
         actions: list[str] = []
-        for f in self._files():
+        # Only the folders this backup covered: files elsewhere were never snapshotted and must not be deleted.
+        for f in self._files([Path(d) for d in data.get("dirs", [])]):
             if str(f) not in saved:
                 f.unlink()
                 actions.append(f"borrado (nuevo): {f}")
